@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chitra AI · create and edit pictures with words</title>
+  <meta name="description" content="Chitra AI turns a short description into a picture, then lets you paint over any part of it and describe what should be there instead.">
+  <meta name="theme-color" content="#c8391b">
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Yatra+One&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ version }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}?v={{ version }}" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/" aria-label="Chitra AI home">
+      <span class="mark" aria-hidden="true">चित्र</span>
+      <span class="name">Chitra AI</span>
+    </a>
+    <div class="modes" role="tablist" aria-label="Mode">
+      <button type="button" role="tab" id="tab-create" aria-selected="true" aria-controls="panel-create">Create</button>
+      <button type="button" role="tab" id="tab-edit" aria-selected="false" aria-controls="panel-edit">Edit</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" role="status" hidden></div>
+
+  <main class="work">
+    <section class="stage" id="stage" aria-label="Picture">
+      <div class="frame" id="frame" hidden>
+        <canvas id="view" aria-label="Current picture"></canvas>
+        <canvas id="mask" aria-label="Painted area to change"></canvas>
+        <div class="brush" id="brush" hidden></div>
+      </div>
+
+      <div class="empty" id="empty">
+        <svg viewBox="0 0 240 180" width="240" height="180" aria-hidden="true">
+          <rect class="art-frame" x="10" y="10" width="220" height="160" rx="6" />
+          <rect class="art-sky" x="22" y="22" width="196" height="136" rx="2" />
+          <circle class="art-sun" cx="160" cy="64" r="18" />
+          <path class="art-hill" d="M22 158 L82 92 L118 128 L150 104 L218 158 Z" />
+          <path class="art-near" d="M22 158 L70 120 L104 158 Z" />
+        </svg>
+        <p class="empty-title" id="empty-title">Your picture appears here</p>
+        <p class="empty-text" id="empty-text">Describe it in a sentence and press Generate.</p>
+      </div>
+
+      <div class="busy" id="busy" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="busy-text">Painting your picture</p>
+        <p class="busy-time" id="busy-time" aria-live="off">0 s</p>
+      </div>
+
+      <div class="drop" id="drop" hidden><p>Drop the image to edit it</p></div>
+    </section>
+
+    <div class="actions" id="actions" hidden>
+      <a class="btn ghost" id="download" href="#" download="chitra.png">Download</a>
+      <button type="button" class="btn ghost" id="to-edit">Edit this picture</button>
+      <button type="button" class="btn ghost" id="revert" hidden>Undo edit</button>
+      <button type="button" class="btn ghost" id="compare" hidden>Hold to compare</button>
+      <span class="meta" id="meta"></span>
+    </div>
+
+    <aside class="panel">
+      <form id="panel-create" role="tabpanel" aria-labelledby="tab-create" novalidate>
+        <label class="label" for="prompt">Describe your picture</label>
+        <textarea id="prompt" rows="4" maxlength="1000" placeholder="A lighthouse on a rocky cliff at golden hour, waves crashing below"></textarea>
+        <div class="hint"><span id="count">0 / 1000</span><span class="kbd-hint">Ctrl + Enter to generate</span></div>
+
+        <div class="samples" id="samples" aria-label="Example prompts"></div>
+
+        <fieldset>
+          <legend class="label">Style</legend>
+          <div class="chips" id="styles"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend class="label">Quality</legend>
+          <div class="seg">
+            <input type="radio" name="quality" id="q-fast" value="fast" checked><label for="q-fast">Fast</label>
+            <input type="radio" name="quality" id="q-detailed" value="detailed"><label for="q-detailed">Detailed</label>
+          </div>
+        </fieldset>
+
+        <details class="more">
+          <summary>Seed</summary>
+          <div class="seed-row">
+            <input type="number" id="seed" inputmode="numeric" min="0" max="2147483647" placeholder="Random">
+            <label class="check"><input type="checkbox" id="seed-lock"> Reuse this seed</label>
+          </div>
+          <p class="note">The same prompt, style and seed give the same picture.</p>
+        </details>
+
+        <button type="submit" class="btn primary" id="go-generate">Generate</button>
+      </form>
+
+      <form id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" novalidate hidden>
+        <div class="upload">
+          <label class="btn ghost" for="file">Upload an image</label>
+          <input type="file" id="file" accept="image/png,image/jpeg,image/webp">
+          <span class="note">or drop or paste one</span>
+        </div>
+
+        <fieldset id="paint-tools">
+          <legend class="label">1 · Paint over what you want to change</legend>
+          <div class="seg">
+            <input type="radio" name="tool" id="t-brush" value="brush" checked><label for="t-brush">Brush</label>
+            <input type="radio" name="tool" id="t-eraser" value="eraser"><label for="t-eraser">Eraser</label>
+          </div>
+          <label class="range" for="size">Brush size <output id="size-out" for="size">40</output></label>
+          <input type="range" id="size" min="6" max="160" value="40">
+          <div class="row">
+            <button type="button" class="btn ghost small" id="undo">Undo stroke</button>
+            <button type="button" class="btn ghost small" id="clear">Clear paint</button>
+          </div>
+        </fieldset>
+
+        <label class="label" for="edit-prompt">2 · Describe what should be there</label>
+        <textarea id="edit-prompt" rows="3" maxlength="1000" placeholder="a bright red umbrella"></textarea>
+
+        <label class="range" for="strength">Change amount <output id="strength-out" for="strength">100%</output></label>
+        <input type="range" id="strength" min="30" max="100" value="100">
+
+        <button type="submit" class="btn primary" id="go-edit">Apply edit</button>
+        <p class="note">Everything outside the painted area stays exactly as it was.</p>
+      </form>
+
+      <div class="alert" id="alert" role="alert" hidden></div>
+    </aside>
+
+    <section class="history" id="history" aria-label="Recent pictures" hidden>
+      <div class="history-head">
+        <h2>Recent pictures</h2>
+        <button type="button" class="link" id="clear-history">Clear</button>
+      </div>
+      <div class="strip" id="strip"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>New pictures: FLUX.1 schnell. Edits: Stable Diffusion 1.5 Inpainting. Both run on Cloudflare Workers AI. Recent pictures stay in this browser only; prompts aren't stored on the server.</p>
+  </footer>
+</body>
+</html>
